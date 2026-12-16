@@ -1,0 +1,115 @@
+package app.pinguard;
+import android.app.Activity;
+import android.content.*;
+import android.hardware.biometrics.BiometricPrompt;
+import android.os.*;
+import android.security.keystore.*;
+import android.text.*;
+import android.widget.*;
+import java.security.KeyStore;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import javax.crypto.*;
+
+public class LockActivity extends Activity {
+    private SharedPreferences sp;
+    private final CancellationSignal cancel = new CancellationSignal();
+
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        sp = getSharedPreferences("p", 0);
+        if (waiting()) return;
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(1); v.setGravity(17); v.setPadding(60, 60, 60, 60);
+        EditText in = new EditText(this);
+        in.setHint("Code"); in.setGravity(17);
+        in.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        Button ok = new Button(this); ok.setText("Unlock");
+        Button fp = new Button(this); fp.setText("Fingerprint");
+        v.addView(in); v.addView(ok); if (sp.getBoolean("useFp", true)) v.addView(fp);
+        setContentView(v);
+        ok.setOnClickListener(x -> {
+            String code = new SimpleDateFormat(sp.getString("fmt", "ddhhmm"), Locale.US).format(new Date());
+            if (in.getText().toString().equals(code)) {
+                if (sp.getBoolean("fpOff", false)) newKey();
+                success();
+            } else { in.setText(""); fail(); }
+        });
+        fp.setOnClickListener(x -> finger());
+        finger();
+    }
+
+    private boolean waiting() {
+        long now = SystemClock.elapsedRealtime();
+        long left = Math.min(sp.getLong("until", 0) - now, Math.min(sp.getInt("level", 0), sp.getInt("max", 10)) * 60000L);
+        if (left <= 0) return false;
+        Toast.makeText(this, "Wait " + (left / 1000 + 1) + " s", 1).show();
+        home();
+        return true;
+    }
+
+    private void fail() {
+        int n = sp.getInt("tries", 0) + 1;
+        int max = sp.getInt("tryMax", 10);
+        if (n < max) {
+            sp.edit().putInt("tries", n).apply();
+            Toast.makeText(this, (max - n) + " tries left", 0).show();
+            return;
+        }
+        int level = Math.min(sp.getInt("level", 0) + 1, sp.getInt("max", 10));
+        sp.edit().putInt("tries", 0).putInt("level", level)
+          .putLong("until", SystemClock.elapsedRealtime() + level * 60000L).apply();
+        home();
+    }
+
+    private void success() {
+        sp.edit().remove("tries").remove("level").remove("until").apply();
+        String p = getIntent().getStringExtra("pkg");
+        if (p != null) Guard.unlocked = p;
+        setResult(RESULT_OK);
+        finish();
+    }
+
+    // Key dies when a new fingerprint is added
+    private void newKey() {
+        try {
+            KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore");
+            g.init(new KeyGenParameterSpec.Builder("fp", KeyProperties.PURPOSE_ENCRYPT)
+                    .setBlockModes("GCM").setEncryptionPaddings("NoPadding")
+                    .setUserAuthenticationRequired(true)
+                    .setInvalidatedByBiometricEnrollment(true).build());
+            g.generateKey();
+            sp.edit().putBoolean("fpOff", false).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private void finger() {
+        if (sp.getBoolean("fpOff", false) || !sp.getBoolean("useFp", true)) return;
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null);
+            if (!ks.containsAlias("fp")) newKey();
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.ENCRYPT_MODE, ks.getKey("fp", null));
+            new BiometricPrompt.Builder(this).setTitle("Unlock")
+                .setNegativeButton("Use code", getMainExecutor(), (d, w) -> {}).build()
+                .authenticate(new BiometricPrompt.CryptoObject(c), cancel, getMainExecutor(),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
+                            try { r.getCryptoObject().getCipher().doFinal(new byte[1]); success(); }
+                            catch (Exception ignored) {}
+                        }
+                    });
+        } catch (KeyPermanentlyInvalidatedException e) {
+            sp.edit().putBoolean("fpOff", true).apply();
+            Toast.makeText(this, "Fingerprints changed. Enter code.", 1).show();
+        } catch (Exception ignored) {}
+    }
+
+    private void home() {
+        startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        finish();
+    }
+    public void onBackPressed() { home(); }
+    protected void onStop() { super.onStop(); cancel.cancel(); finish(); }
+}
