@@ -35,7 +35,7 @@ public class Guard extends AccessibilityService {
         Set<String> locked = getSharedPreferences("p", 0).getStringSet("locked", new HashSet<>());
         boolean lock = state && locked.contains(p);
         // Settings and installer screens that mention PinGuard (uninstall, admin off, accessibility off)
-        if (!lock && (p.contains("settings") || p.contains("packageinstaller"))) {
+        if (!lock && getSharedPreferences("p", 0).getBoolean("guard", false) && (p.contains("settings") || p.contains("packageinstaller"))) {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             lock = root != null && !root.findAccessibilityNodeInfosByText("PinGuard").isEmpty();
         }

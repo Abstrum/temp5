@@ -39,16 +39,18 @@ public class MainActivity extends Activity {
         EditText max = field(v, "Longest cooldown (minutes, 1-60)", "" + sp.getInt("max", 10), 2);
         CheckBox fp = new CheckBox(this); fp.setText("Allow fingerprint"); fp.setTextColor(Ui.AMBER);
         fp.setChecked(sp.getBoolean("useFp", true)); Ui.add(v, fp);
+        CheckBox guard = new CheckBox(this); guard.setText("Protect PinGuard (lock its uninstall and off switches)");
+        guard.setTextColor(Ui.AMBER); guard.setChecked(sp.getBoolean("guard", false)); Ui.add(v, guard);
         Ui.button(v, "SAVE", () -> {
             try {
                 String f = fmt.getText().toString();
                 int d = Integer.parseInt(delay.getText().toString());
                 int n = Integer.parseInt(tries.getText().toString());
                 int c = Integer.parseInt(max.getText().toString());
-                if (!f.matches("(dd|hh|HH|mm|[0-9]){4,16}") || d < 0 || d > 86400 || n < 1 || n > 50 || c < 1 || c > 60)
+                if (!f.matches("(dd|hh|HH|mm|[0-9])+") || f.length() < 4 || f.length() > 16 || d < 0 || d > 86400 || n < 1 || n > 50 || c < 1 || c > 60)
                     throw new IllegalArgumentException();
                 sp.edit().putString("fmt", f).putInt("delay", d).putInt("tryMax", n)
-                  .putInt("max", c).putBoolean("useFp", fp.isChecked()).apply();
+                  .putInt("max", c).putBoolean("useFp", fp.isChecked()).putBoolean("guard", guard.isChecked()).apply();
                 Toast.makeText(this, "Saved. Code right now: " + new java.text.SimpleDateFormat(f, Locale.US).format(new Date()), 1).show();
                 show();
             } catch (Exception e) {
