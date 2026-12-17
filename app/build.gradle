@@ -1,8 +1,18 @@
 plugins { id 'com.android.application' }
+
+// To rename the version: set startVersion, and startRun = 7
+def startVersion = '1.3.0'
+def startRun = 1
+
+def run = (System.getenv('GITHUB_RUN_NUMBER') ?: "$startRun").toInteger()
+def (major, minor, patch) = startVersion.tokenize('.')*.toInteger()
+int n = major * 1000 + minor * 10 + patch + Math.max(run - startRun, 0)
+def autoName = "${n.intdiv(1000)}.${n.intdiv(10) % 100}.${n % 10}"
+
 android {
     namespace 'app.pinguard'
     compileSdk 35
-    defaultConfig { applicationId 'app.pinguard'; minSdk 28; targetSdk 35; versionCode 3; versionName '1.2' }
+    defaultConfig { applicationId 'app.pinguard'; minSdk 28; targetSdk 35; versionCode n; versionName autoName }
     if (file('app.keystore').exists()) {
         signingConfigs { debug { storeFile file('app.keystore'); storePassword 'pinguard'; keyAlias 'key'; keyPassword 'pinguard' } }
     }
