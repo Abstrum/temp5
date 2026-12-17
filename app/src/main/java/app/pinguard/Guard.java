@@ -9,9 +9,27 @@ public class Guard extends AccessibilityService {
     static String unlocked = "";
     static final Map<String, Long> left = new HashMap<>();
     private final BroadcastReceiver off = new BroadcastReceiver() {
-        public void onReceive(Context c, Intent i) { unlocked = ""; left.clear(); }
+        public void onReceive(Context c, Intent i) {
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { unlocked = ""; left.clear(); return; }
+            // Phone just unlocked: lock whatever app is already on screen
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                if (root == null || root.getPackageName() == null) return;
+                String p = root.getPackageName().toString();
+                if (!p.equals(unlocked) && getSharedPreferences("p", 0).getStringSet("locked", new HashSet<>()).contains(p))
+                    lock(p);
+            }, 300);
+        }
     };
-    protected void onServiceConnected() { registerReceiver(off, new IntentFilter(Intent.ACTION_SCREEN_OFF)); }
+    protected void onServiceConnected() {
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(off, f);
+    }
+    private void lock(String p) {
+        startActivity(new Intent(this, LockActivity.class).putExtra("pkg", p)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+    }
     public void onDestroy() { try { unregisterReceiver(off); } catch (Exception ignored) {} super.onDestroy(); }
     public void onInterrupt() {}
 
@@ -39,7 +57,6 @@ public class Guard extends AccessibilityService {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             lock = root != null && !root.findAccessibilityNodeInfosByText("PinGuard").isEmpty();
         }
-        if (lock) startActivity(new Intent(this, LockActivity.class).putExtra("pkg", p)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        if (lock) lock(p);
     }
 }
