@@ -13,29 +13,49 @@ import javax.crypto.*;
 
 public class LockActivity extends Activity {
     private SharedPreferences sp;
+    private TextView status;
     private final CancellationSignal cancel = new CancellationSignal();
 
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         sp = getSharedPreferences("p", 0);
         if (waiting()) return;
-        LinearLayout v = new LinearLayout(this);
-        v.setOrientation(1); v.setGravity(17); v.setPadding(60, 60, 60, 60);
-        EditText in = new EditText(this);
-        in.setHint("Code"); in.setGravity(17);
-        in.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        Button ok = new Button(this); ok.setText("Unlock");
-        Button fp = new Button(this); fp.setText("Fingerprint");
-        v.addView(in); v.addView(ok); if (sp.getBoolean("useFp", true)) v.addView(fp);
-        setContentView(v);
-        ok.setOnClickListener(x -> {
-            String code = new SimpleDateFormat(sp.getString("fmt", "ddhhmm"), Locale.US).format(new Date());
-            if (in.getText().toString().equals(code)) {
-                if (sp.getBoolean("fpOff", false)) newKey();
-                success();
-            } else { in.setText(""); fail(); }
-        });
-        fp.setOnClickListener(x -> finger());
+        LinearLayout v = Ui.screen(this, "ACCESS CONTROL");
+        Ui.add(v, Ui.text(this, "Enter the current code", 13, Ui.DIM));
+        int len = new SimpleDateFormat(sp.getString("fmt", "ddhhmm"), Locale.US).format(new Date()).length();
+        TextView shown = Ui.text(this, "", 30, Ui.AMBER);
+        status = Ui.text(this, "", 14, Ui.RED);
+        StringBuilder typed = new StringBuilder();
+        Runnable draw = () -> {
+            StringBuilder x = new StringBuilder();
+            for (int i = 0; i < len; i++) x.append(i < typed.length() ? "*" : "_");
+            shown.setText(x);
+        };
+        draw.run();
+        Ui.add(v, shown); Ui.add(v, status);
+        for (String[] keys : new String[][]{{"1","2","3"},{"4","5","6"},{"7","8","9"},{"DEL","0","OK"}}) {
+            LinearLayout row = new LinearLayout(this);
+            for (String k : keys) {
+                LinearLayout cell = new LinearLayout(this); cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+                Ui.button(cell, k, () -> {
+                    status.setText("");
+                    if (k.equals("DEL")) { if (typed.length() > 0) typed.setLength(typed.length() - 1); }
+                    else if (!k.equals("OK")) { if (typed.length() < len) typed.append(k); }
+                    else {
+                        String code = new SimpleDateFormat(sp.getString("fmt", "ddhhmm"), Locale.US).format(new Date());
+                        if (typed.toString().equals(code)) {
+                            if (sp.getBoolean("fpOff", false)) newKey();
+                            success();
+                        } else { typed.setLength(0); fail(); }
+                    }
+                    draw.run();
+                });
+                row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            v.addView(row);
+        }
+        if (sp.getBoolean("useFp", true)) Ui.button(v, "USE FINGERPRINT", this::finger);
         finger();
     }
 
@@ -53,7 +73,7 @@ public class LockActivity extends Activity {
         int max = sp.getInt("tryMax", 10);
         if (n < max) {
             sp.edit().putInt("tries", n).apply();
-            Toast.makeText(this, (max - n) + " tries left", 0).show();
+            status.setText("ACCESS DENIED: " + (max - n) + " tries left");
             return;
         }
         int level = Math.min(sp.getInt("level", 0) + 1, sp.getInt("max", 10));

@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'app.pinguard'
     compileSdk 35
-    defaultConfig { applicationId 'app.pinguard'; minSdk 28; targetSdk 35; versionCode 2; versionName '1.1' }
+    defaultConfig { applicationId 'app.pinguard'; minSdk 28; targetSdk 35; versionCode 3; versionName '1.2' }
     if (file('app.keystore').exists()) {
         signingConfigs { debug { storeFile file('app.keystore'); storePassword 'pinguard'; keyAlias 'key'; keyPassword 'pinguard' } }
     }
