@@ -5,6 +5,7 @@ import android.content.*;
 import android.content.pm.*;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.View;
 import android.widget.*;
 import java.util.*;
 
@@ -33,13 +34,18 @@ public class MainActivity extends Activity {
     private void settings(SharedPreferences sp) {
         inSettings = true;
         LinearLayout v = Ui.screen(this, "SETTINGS");
+        EditText pw = field(v, "New password, 4+ characters (blank = no change)", "", 129);
+        CheckBox timeMode = new CheckBox(this); timeMode.setText("Use time code instead"); timeMode.setTextColor(Ui.AMBER);
+        timeMode.setChecked(!sp.contains("hash")); Ui.add(v, timeMode);
+        String[] names = {"FONT: CRT", "FONT: PIXEL", "FONT: TYPEWRITER"};
+        Ui.button(v, names[sp.getInt("font", 0)], () -> { sp.edit().putInt("font", (sp.getInt("font", 0) + 1) % 3).apply(); settings(sp); });
         EditText fmt = field(v, "Code format: dd day, hh 12h, HH 24h, mm minute, digits are your secret", sp.getString("fmt", "ddhhmm"), 1);
         EditText delay = field(v, "Relock after (seconds)", "" + sp.getInt("delay", 0), 2);
         EditText tries = field(v, "Wrong tries before cooldown (1-50)", "" + sp.getInt("tryMax", 10), 2);
         EditText max = field(v, "Longest cooldown (minutes, 1-60)", "" + sp.getInt("max", 10), 2);
         CheckBox fp = new CheckBox(this); fp.setText("Allow fingerprint"); fp.setTextColor(Ui.AMBER);
         fp.setChecked(sp.getBoolean("useFp", true)); Ui.add(v, fp);
-        CheckBox guard = new CheckBox(this); guard.setText("Protect PinGuard (lock its uninstall and off switches)");
+        CheckBox guard = new CheckBox(this); guard.setText("Protect SecureCore (lock its uninstall and off switches)");
         guard.setTextColor(Ui.AMBER); guard.setChecked(sp.getBoolean("guard", false)); Ui.add(v, guard);
         Ui.button(v, "SAVE", () -> {
             try {
@@ -49,50 +55,125 @@ public class MainActivity extends Activity {
                 int c = Integer.parseInt(max.getText().toString());
                 if (!f.matches("(dd|hh|HH|mm|[0-9])+") || f.length() < 4 || f.length() > 16 || d < 0 || d > 86400 || n < 1 || n > 50 || c < 1 || c > 60)
                     throw new IllegalArgumentException();
+                String np = pw.getText().toString();
+                if (!timeMode.isChecked()) {
+                    if (np.length() >= 4) {
+                        String salt = UUID.randomUUID().toString();
+                        sp.edit().putString("salt", salt).putString("hash", Ui.hash(np, salt)).apply();
+                    } else if (!np.isEmpty() || !sp.contains("hash")) throw new IllegalArgumentException();
+                } else sp.edit().remove("hash").apply();
                 sp.edit().putString("fmt", f).putInt("delay", d).putInt("tryMax", n)
                   .putInt("max", c).putBoolean("useFp", fp.isChecked()).putBoolean("guard", guard.isChecked()).apply();
-                Toast.makeText(this, "Saved. Code right now: " + new java.text.SimpleDateFormat(f, Locale.US).format(new Date()), 1).show();
+                Toast.makeText(this, timeMode.isChecked() ? "Saved. Code now: " + new java.text.SimpleDateFormat(f, Locale.US).format(new Date()) : "Password saved", 1).show();
                 show();
             } catch (Exception e) {
                 Toast.makeText(this, "Invalid value, nothing saved", 1).show();
             }
         });
         Ui.button(v, "BACK", this::show);
+        Ui.button(v, "UNINSTALL SECURECORE", () -> new android.app.AlertDialog.Builder(this).setMessage("Remove SecureCore and all its locks?")
+            .setNegativeButton("Cancel", null).setPositiveButton("Uninstall", (x, w) -> {
+                Guard.bypass = android.os.SystemClock.elapsedRealtime() + 30000;
+                getSystemService(DevicePolicyManager.class).removeActiveAdmin(new ComponentName(this, Admin.class));
+                new android.os.Handler(getMainLooper()).postDelayed(() -> startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + getPackageName()))), 1500);
+            }).show());
     }
 
-    private void paint(TextView row, String name, boolean on) {
-        row.setText((on ? "[LOCKED]  " : "[ open ]  ") + name);
-        row.setTextColor(on ? Ui.BG : Ui.AMBER);
-        row.setBackground(Ui.box(this, on ? Ui.AMBER : Ui.PANEL, on ? Ui.AMBER : Ui.DIM));
+    private boolean lockedTab;
+    private void paint(TextView b, String label, boolean on) {
+        b.setText(label + (on ? ": ON" : ": OFF"));
+        b.setTextColor(on ? Ui.BG : Ui.AMBER); b.setShadowLayer(on ? 0 : 14, 0, 0, Ui.AMBER);
+        b.setBackground(Ui.box(this, on ? Ui.AMBER : Ui.PANEL, Ui.DIM));
+    }
+    private LinearLayout row(LinearLayout v) {
+        LinearLayout r = new LinearLayout(this); v.addView(r); return r;
+    }
+    private TextView cell(LinearLayout r, String s, Runnable run) {
+        LinearLayout c = new LinearLayout(this); c.setOrientation(1); c.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        r.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+        return Ui.button(c, s, run);
+    }
+    private void toggle(SharedPreferences sp, String key, String p) {
+        Set<String> s = new HashSet<>(sp.getStringSet(key, new HashSet<>()));
+        if (!s.remove(p)) s.add(p);
+        sp.edit().putStringSet(key, s).apply();
     }
 
     private void show() {
         inSettings = false;
-        LinearLayout v = Ui.screen(this, "PINGUARD");
-        ComponentName admin = new ComponentName(this, Admin.class);
-        Ui.button(v, "1. ENABLE DEVICE ADMIN", () -> startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)));
-        Ui.button(v, "2. ENABLE ACCESSIBILITY", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        LinearLayout v = Ui.screen(this, "SECURECORE");
         SharedPreferences sp = getSharedPreferences("p", 0);
+        DevicePolicyManager dpm = getSystemService(DevicePolicyManager.class);
+        ComponentName admin = new ComponentName(this, Admin.class);
+        Ui.button(v, "1. ALLOW RESTRICTED SETTINGS", () -> {
+            Toast.makeText(this, "Tap the 3 dots, then Allow restricted settings", 1).show();
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())));
+        });
+        boolean isAdmin = dpm.isAdminActive(admin);
+        TextView ab = Ui.button(v, "", () -> {});
+        paint(ab, "2. DEVICE ADMIN", isAdmin);
+        ab.setOnClickListener(x -> {
+            if (dpm.isAdminActive(admin)) { dpm.removeActiveAdmin(admin); paint(ab, "2. DEVICE ADMIN", false); }
+            else startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin));
+        });
+        TextView acc = Ui.button(v, "", () -> {});
+        paint(acc, "3. ACCESSIBILITY", Guard.instance != null);
+        acc.setOnClickListener(x -> {
+            if (Guard.instance != null) { Guard.instance.disableSelf(); Guard.instance = null; paint(acc, "3. ACCESSIBILITY", false); }
+            else startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        });
+        Ui.button(v, "4. NOTIFICATION HIDING ACCESS", () -> {
+            if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        });
         Ui.button(v, "SETTINGS", () -> settings(sp));
-        Ui.button(v, "REMOVE ADMIN (TO UNINSTALL)", () -> getSystemService(DevicePolicyManager.class).removeActiveAdmin(admin));
-        Ui.add(v, Ui.text(this, "* Tap an app to lock it *", 14, Ui.AMBER));
-        Set<String> locked = new HashSet<>(sp.getStringSet("locked", new HashSet<>()));
+        EditText search = field(v, "Search", "", 1);
+        LinearLayout tabs = row(v), list = new LinearLayout(this);
+        list.setOrientation(1);
         PackageManager pm = getPackageManager();
-        List<ResolveInfo> apps = pm.queryIntentActivities(
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        List<ResolveInfo> apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
         apps.sort(Comparator.comparing(a -> a.loadLabel(pm).toString().toLowerCase()));
+        Map<String, View> items = new HashMap<>();
+        Map<String, String> names = new HashMap<>();
+        Map<String, TextView> locks = new HashMap<>();
+        Runnable filter = () -> {
+            String q = search.getText().toString().toLowerCase();
+            Set<String> l = sp.getStringSet("locked", new HashSet<>());
+            for (String p : items.keySet())
+                items.get(p).setVisibility(names.get(p).toLowerCase().contains(q) && (!lockedTab || l.contains(p)) ? View.VISIBLE : View.GONE);
+        };
+        cell(tabs, "ALL APPS", () -> { lockedTab = false; filter.run(); });
+        cell(tabs, "LOCKED APPS", () -> { lockedTab = true; filter.run(); });
+        Ui.button(v, "SELECT ALL / NONE", () -> {
+            Set<String> l = new HashSet<>(sp.getStringSet("locked", new HashSet<>()));
+            boolean all = !l.containsAll(items.keySet());
+            sp.edit().putStringSet("locked", all ? new HashSet<>(items.keySet()) : new HashSet<>()).apply();
+            for (TextView t : locks.values()) paint(t, "LOCK", all);
+            filter.run();
+        });
+        v.addView(list);
         for (ResolveInfo a : apps) {
             String p = a.activityInfo.packageName, name = a.loadLabel(pm).toString();
-            if (p.equals(getPackageName())) continue;
-            TextView row = Ui.button(v, name, () -> {});
-            row.setGravity(16); row.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
-            paint(row, name, locked.contains(p));
-            row.setOnClickListener(x -> {
-                if (!locked.remove(p)) locked.add(p);
-                sp.edit().putStringSet("locked", new HashSet<>(locked)).apply();
-                paint(row, name, locked.contains(p));
-            });
+            if (p.equals(getPackageName()) || items.containsKey(p)) continue;
+            LinearLayout item = new LinearLayout(this); item.setOrientation(1);
+            TextView title = Ui.text(this, name, 18, Ui.AMBER); title.setGravity(16);
+            android.graphics.drawable.Drawable icon = a.loadIcon(pm);
+            icon.setBounds(0, 0, Ui.dp(this, 32), Ui.dp(this, 32));
+            title.setCompoundDrawables(icon, null, null, null); title.setCompoundDrawablePadding(Ui.dp(this, 12));
+            Ui.add(item, title);
+            LinearLayout r = row(item);
+            TextView lb = cell(r, "", () -> {}), nb = cell(r, "", () -> {});
+            paint(lb, "LOCK", sp.getStringSet("locked", new HashSet<>()).contains(p));
+            paint(nb, "HIDE NOTIF", sp.getStringSet("hidden", new HashSet<>()).contains(p));
+            lb.setOnClickListener(x -> { toggle(sp, "locked", p); paint(lb, "LOCK", sp.getStringSet("locked", null).contains(p)); filter.run(); });
+            nb.setOnClickListener(x -> { toggle(sp, "hidden", p); paint(nb, "HIDE NOTIF", sp.getStringSet("hidden", null).contains(p)); });
+            list.addView(item); items.put(p, item); names.put(p, name); locks.put(p, lb);
         }
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) { filter.run(); }
+            public void afterTextChanged(android.text.Editable e) {}
+        });
+        filter.run();
     }
 }

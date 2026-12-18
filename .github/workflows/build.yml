@@ -1,5 +1,5 @@
 name: build
-on: [push, workflow_dispatch]
+on: workflow_dispatch
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -9,6 +9,16 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - run: gradle assembleDebug
+      - name: Fonts and key
+        env: { KEY: "${{ secrets.KEYSTORE_B64 }}" }
+        run: |
+          echo "$KEY" | base64 -d > app/release.keystore
+          mkdir -p app/src/main/assets && cd app/src/main/assets
+          G=https://raw.githubusercontent.com/google/fonts/main
+          curl -fLo crt.ttf $G/ofl/vt323/VT323-Regular.ttf
+          curl -fLo pixel.ttf $G/ofl/silkscreen/Silkscreen-Regular.ttf
+          curl -fLo type.ttf $G/apache/specialelite/SpecialElite-Regular.ttf
+      - run: gradle assembleRelease
+        env: { KEY_PASS: "${{ secrets.KEY_PASS }}" }
       - uses: actions/upload-artifact@v4
-        with: { name: PinGuard, path: app/build/outputs/apk/debug/*.apk }
+        with: { name: SecureCore, path: app/build/outputs/apk/release/*.apk }

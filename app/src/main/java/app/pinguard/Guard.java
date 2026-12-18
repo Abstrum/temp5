@@ -7,6 +7,8 @@ import java.util.*;
 
 public class Guard extends AccessibilityService {
     static String unlocked = "";
+    static Guard instance;
+    static long bypass;
     static final Map<String, Long> left = new HashMap<>();
     private final BroadcastReceiver off = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
@@ -22,6 +24,7 @@ public class Guard extends AccessibilityService {
         }
     };
     protected void onServiceConnected() {
+        instance = this;
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(off, f);
@@ -30,7 +33,7 @@ public class Guard extends AccessibilityService {
         startActivity(new Intent(this, LockActivity.class).putExtra("pkg", p)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
-    public void onDestroy() { try { unregisterReceiver(off); } catch (Exception ignored) {} super.onDestroy(); }
+    public void onDestroy() { instance = null; try { unregisterReceiver(off); } catch (Exception ignored) {} super.onDestroy(); }
     public void onInterrupt() {}
 
     public void onAccessibilityEvent(AccessibilityEvent e) {
@@ -53,9 +56,9 @@ public class Guard extends AccessibilityService {
         Set<String> locked = getSharedPreferences("p", 0).getStringSet("locked", new HashSet<>());
         boolean lock = state && locked.contains(p);
         // Settings and installer screens that mention PinGuard (uninstall, admin off, accessibility off)
-        if (!lock && getSharedPreferences("p", 0).getBoolean("guard", false) && (p.contains("settings") || p.contains("packageinstaller"))) {
+        if (!lock && getSharedPreferences("p", 0).getBoolean("guard", false) && android.os.SystemClock.elapsedRealtime() > bypass && (p.contains("settings") || p.contains("packageinstaller"))) {
             AccessibilityNodeInfo root = getRootInActiveWindow();
-            lock = root != null && !root.findAccessibilityNodeInfosByText("PinGuard").isEmpty();
+            lock = root != null && !root.findAccessibilityNodeInfosByText("SecureCore").isEmpty();
         }
         if (lock) lock(p);
     }

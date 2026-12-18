@@ -20,11 +20,27 @@ public class LockActivity extends Activity {
         super.onCreate(b);
         sp = getSharedPreferences("p", 0);
         if (waiting()) return;
-        LinearLayout v = Ui.screen(this, "ACCESS CONTROL");
+        LinearLayout v = Ui.screen(this, "SECURECORE");
         Ui.add(v, Ui.text(this, "Enter the current code", 13, Ui.DIM));
+        status = Ui.text(this, "", 16, Ui.RED);
+        if (sp.contains("hash")) {
+            EditText in = new EditText(this); in.setTextColor(Ui.AMBER); in.setGravity(17);
+            in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            Ui.add(v, in); Ui.add(v, status);
+            Ui.button(v, "UNLOCK", () -> {
+                if (Ui.hash(in.getText().toString(), sp.getString("salt", "")).equals(sp.getString("hash", ""))) {
+                    if (sp.getBoolean("fpOff", false)) newKey();
+                    success();
+                } else { in.setText(""); fail(); }
+            });
+        } else pad(v);
+        if (sp.getBoolean("useFp", true)) Ui.button(v, "USE FINGERPRINT", this::finger);
+        finger();
+    }
+
+    private void pad(LinearLayout v) {
         int len = new SimpleDateFormat(sp.getString("fmt", "ddhhmm"), Locale.US).format(new Date()).length();
         TextView shown = Ui.text(this, "", 30, Ui.AMBER);
-        status = Ui.text(this, "", 14, Ui.RED);
         StringBuilder typed = new StringBuilder();
         Runnable draw = () -> {
             StringBuilder x = new StringBuilder();
@@ -55,13 +71,14 @@ public class LockActivity extends Activity {
             }
             v.addView(row);
         }
-        if (sp.getBoolean("useFp", true)) Ui.button(v, "USE FINGERPRINT", this::finger);
-        finger();
     }
 
     private boolean waiting() {
         long now = SystemClock.elapsedRealtime();
-        long left = Math.min(sp.getLong("until", 0) - now, Math.min(sp.getInt("level", 0), sp.getInt("max", 10)) * 60000L);
+        long start = sp.getLong("start", -1);
+        if (start < 0) return false;
+        if (now < start) { start = now; sp.edit().putLong("start", now).apply(); } // rebooted
+        long left = start + sp.getInt("level", 0) * 60000L - now;
         if (left <= 0) return false;
         Toast.makeText(this, "Wait " + (left / 1000 + 1) + " s", 1).show();
         home();
@@ -78,12 +95,12 @@ public class LockActivity extends Activity {
         }
         int level = Math.min(sp.getInt("level", 0) + 1, sp.getInt("max", 10));
         sp.edit().putInt("tries", 0).putInt("level", level)
-          .putLong("until", SystemClock.elapsedRealtime() + level * 60000L).apply();
+          .putLong("start", SystemClock.elapsedRealtime()).apply();
         home();
     }
 
     private void success() {
-        sp.edit().remove("tries").remove("level").remove("until").apply();
+        sp.edit().remove("tries").remove("level").remove("start").apply();
         String p = getIntent().getStringExtra("pkg");
         if (p != null) Guard.unlocked = p;
         setResult(RESULT_OK);
