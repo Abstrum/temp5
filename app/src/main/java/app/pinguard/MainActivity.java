@@ -10,12 +10,15 @@ import android.widget.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    private boolean ok, asking;
+    private boolean ok, asking, external;
+    private View menu;
     protected void onResume() {
         super.onResume();
+        external = false;
         if (!ok && !asking) { asking = true; startActivityForResult(new Intent(this, LockActivity.class), 1); }
     }
-    protected void onStop() { super.onStop(); if (ok) finish(); }
+    protected void onStop() { super.onStop(); if (!external) ok = false; }
+    public void startActivity(Intent i, Bundle b) { external = true; super.startActivity(i, b); }
     protected void onActivityResult(int q, int r, Intent d) {
         asking = false;
         if (r == RESULT_OK) { ok = true; show(); } else finish();
@@ -38,7 +41,7 @@ public class MainActivity extends Activity {
         CheckBox timeMode = new CheckBox(this); timeMode.setText("Use time code instead"); timeMode.setTextColor(Ui.AMBER);
         timeMode.setChecked(!sp.contains("hash")); Ui.add(v, timeMode);
         String[] names = {"FONT: CRT", "FONT: PIXEL", "FONT: TYPEWRITER"};
-        Ui.button(v, names[sp.getInt("font", 0)], () -> { sp.edit().putInt("font", (sp.getInt("font", 0) + 1) % 3).apply(); settings(sp); });
+        Ui.button(v, names[sp.getInt("font", 0)], () -> { sp.edit().putInt("font", (sp.getInt("font", 0) + 1) % 3).apply(); menu = null; settings(sp); });
         EditText fmt = field(v, "Code format: dd day, hh 12h, HH 24h, mm minute, digits are your secret", sp.getString("fmt", "ddhhmm"), 1);
         EditText delay = field(v, "Relock after (seconds)", "" + sp.getInt("delay", 30), 2);
         EditText tries = field(v, "Wrong tries before cooldown (1-50)", "" + sp.getInt("tryMax", 10), 2);
@@ -65,7 +68,7 @@ public class MainActivity extends Activity {
                 sp.edit().putString("fmt", f).putInt("delay", d).putInt("tryMax", n)
                   .putInt("max", c).putBoolean("useFp", fp.isChecked()).putBoolean("guard", guard.isChecked()).apply();
                 Toast.makeText(this, timeMode.isChecked() ? "Saved. Code now: " + new java.text.SimpleDateFormat(f, Locale.US).format(new Date()) : "Password saved", 1).show();
-                show();
+                menu = null; show();
             } catch (Exception e) {
                 Toast.makeText(this, "Invalid value, nothing saved", 1).show();
             }
@@ -114,6 +117,7 @@ public class MainActivity extends Activity {
 
     private void show() {
         inSettings = false; Ui.glow = true;
+        if (menu != null) { setContentView(menu); return; }
         LinearLayout v = Ui.screen(this, "SECURECORE");
         SharedPreferences sp = getSharedPreferences("p", 0);
         DevicePolicyManager dpm = getSystemService(DevicePolicyManager.class);
@@ -174,6 +178,7 @@ public class MainActivity extends Activity {
             filter.run();
         });
         v.addView(list);
+        List<Object[]> pending = new ArrayList<>();
         Ui.glow = false;
         for (ResolveInfo a : apps) {
             String p = a.activityInfo.packageName, name = a.loadLabel(pm).toString();
@@ -182,9 +187,7 @@ public class MainActivity extends Activity {
             if (sys(a)) sysSet.add(p);
             LinearLayout item = new LinearLayout(this); item.setOrientation(1);
             TextView title = Ui.text(this, name, 18, Ui.AMBER); title.setGravity(16);
-            android.graphics.drawable.Drawable icon = a.loadIcon(pm);
-            icon.setBounds(0, 0, Ui.dp(this, 32), Ui.dp(this, 32));
-            title.setCompoundDrawables(icon, null, null, null); title.setCompoundDrawablePadding(Ui.dp(this, 12));
+            title.setCompoundDrawablePadding(Ui.dp(this, 12)); pending.add(new Object[]{title, a});
             Ui.add(item, title);
             LinearLayout r = row(item);
             TextView lb = cell(r, "", () -> {}), nb = cell(r, "", () -> {});
@@ -195,11 +198,20 @@ public class MainActivity extends Activity {
             list.addView(item); items.put(p, item); names.put(p, name); locks.put(p, lb);
         }
         Ui.glow = true;
+        int sz = Ui.dp(this, 32);
+        new Thread(() -> {
+            for (Object[] o : pending) {
+                android.graphics.drawable.Drawable ic = ((ResolveInfo) o[1]).loadIcon(pm);
+                ic.setBounds(0, 0, sz, sz);
+                runOnUiThread(() -> ((TextView) o[0]).setCompoundDrawables(ic, null, null, null));
+            }
+        }).start();
         search.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) { filter.run(); }
             public void afterTextChanged(android.text.Editable e) {}
         });
         filter.run();
+        menu = ((android.view.ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
     }
 }

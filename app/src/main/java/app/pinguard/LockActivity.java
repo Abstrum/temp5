@@ -19,6 +19,7 @@ public class LockActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         sp = getSharedPreferences("p", 0);
+        getWindow().setWindowAnimations(0);
         if (waiting()) return;
         LinearLayout v = Ui.screen(this, "SECURECORE");
         Ui.add(v, Ui.text(this, "Enter the current code", 13, Ui.DIM));
@@ -105,6 +106,7 @@ public class LockActivity extends Activity {
         if (p != null) Guard.unlocked = p;
         setResult(RESULT_OK);
         finish();
+        overridePendingTransition(0, 0);
     }
 
     // Key dies when a new fingerprint is added
@@ -132,8 +134,7 @@ public class LockActivity extends Activity {
                 .authenticate(new BiometricPrompt.CryptoObject(c), cancel, getMainExecutor(),
                     new BiometricPrompt.AuthenticationCallback() {
                         public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
-                            try { r.getCryptoObject().getCipher().doFinal(new byte[1]); success(); }
-                            catch (Exception ignored) {}
+                            success();
                         }
                     });
         } catch (KeyPermanentlyInvalidatedException e) {
@@ -146,6 +147,7 @@ public class LockActivity extends Activity {
         startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         finish();
+        overridePendingTransition(0, 0);
     }
     public void onBackPressed() { home(); }
     protected void onStop() { super.onStop(); cancel.cancel(); finish(); }
