@@ -20,17 +20,17 @@ The code isn't fixed. By default it is the **day, hour and minute** right now (1
 
 ## Setup
 
-1. Install the APK and open PinGuard.
-2. If Android blocks the next steps, open App info and choose **Allow restricted settings**.
-3. Enable **device admin** and **accessibility** from the buttons in the app.
-4. Set PinGuard's battery usage to **Unrestricted**.
+1. Install the APK and open SecureCore.
+2. If Android blocks the next steps, open App info and choose **Allow restricted settings**. If you cant see the 3 dot go to next step.
+3. Enable **device admin** and **accessibility** from the buttons in the app. If **accessibility** for SecureCore is blocked, now got to SecureCore's **App info** and you will see the 3 dot, choose **Allow restricted settings**
+4. Set PinGuard's battery usage to **Unrestricted**. It should be done automactiaclly but still check it.
 5. Tap the apps you want locked.
 
-Change the code format in Settings, since the default is written here for everyone to see.
+Change the code format in Settings if u desire, since the default is written here for everyone to see.
 
 ## Removing it
 
-Open PinGuard, tap **Remove admin**, then uninstall as usual.
+Open PinGuard, tap **Remove admin**, Tap **Settings** button then uninstall as usual.
 
 If you're locked out, connect with USB debugging:
 
@@ -39,7 +39,7 @@ adb shell am force-stop app.pinguard
 adb shell am start -a android.settings.SECURITY_SETTINGS
 ```
 
-Turn off PinGuard under **Device admin apps**, then run `adb uninstall app.pinguard`. Safe Mode works too.
+Turn off SecureCore under **Device admin apps**, then run `adb uninstall app.pinguard`. Safe Mode works too.
 
 ## Permissions
 
@@ -47,7 +47,7 @@ Turn off PinGuard under **Device admin apps**, then run `adb uninstall app.pingu
 - **Device admin** stops the app from being uninstalled while it's on.
 - **Biometric** is for fingerprint unlock.
 
-PinGuard has no internet permission.
+SecureCore has no internet permission.
 
 ## Limits
 
