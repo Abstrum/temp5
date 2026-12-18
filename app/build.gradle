@@ -13,6 +13,6 @@ android {
     namespace 'app.pinguard'
     compileSdk 35
     defaultConfig { applicationId 'app.pinguard'; minSdk 28; targetSdk 35; versionCode n; versionName autoName }
-    signingConfigs { release { storeFile file('release.keystore'); storePassword System.getenv('KEY_PASS'); keyAlias 'temp5'; keyPassword System.getenv('KEY_PASS') } }
+    signingConfigs { release { storeFile file('release.keystore'); storeType 'jks'; storePassword System.getenv('KEY_PASS'); keyAlias 'temp5'; keyPassword System.getenv('KEY_PASS') } }
     buildTypes { release { signingConfig signingConfigs.release; debuggable false } }
 }
