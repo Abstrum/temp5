@@ -1,4 +1,4 @@
-# PinGuard
+# SecureCore
 
 A small app lock for Android, made for Samsung phones without a built-in per-app lock.
 Pick your apps, and they ask for a code or fingerprint before opening.
