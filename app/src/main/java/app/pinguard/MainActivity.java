@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         String[] names = {"FONT: CRT", "FONT: PIXEL", "FONT: TYPEWRITER"};
         Ui.button(v, names[sp.getInt("font", 0)], () -> { sp.edit().putInt("font", (sp.getInt("font", 0) + 1) % 3).apply(); settings(sp); });
         EditText fmt = field(v, "Code format: dd day, hh 12h, HH 24h, mm minute, digits are your secret", sp.getString("fmt", "ddhhmm"), 1);
-        EditText delay = field(v, "Relock after (seconds)", "" + sp.getInt("delay", 0), 2);
+        EditText delay = field(v, "Relock after (seconds)", "" + sp.getInt("delay", 30), 2);
         EditText tries = field(v, "Wrong tries before cooldown (1-50)", "" + sp.getInt("tryMax", 10), 2);
         EditText max = field(v, "Longest cooldown (minutes, 1-60)", "" + sp.getInt("max", 10), 2);
         CheckBox fp = new CheckBox(this); fp.setText("Allow fingerprint"); fp.setTextColor(Ui.AMBER);
@@ -99,6 +99,11 @@ public class MainActivity extends Activity {
         sp.edit().putStringSet(key, s).apply();
     }
 
+    private boolean sys(ResolveInfo a) {
+        int f = a.activityInfo.applicationInfo.flags;
+        return (f & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 && (f & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
+    }
+
     private void show() {
         inSettings = false;
         LinearLayout v = Ui.screen(this, "SECURECORE");
@@ -132,29 +137,40 @@ public class MainActivity extends Activity {
         list.setOrientation(1);
         PackageManager pm = getPackageManager();
         List<ResolveInfo> apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-        apps.sort(Comparator.comparing(a -> a.loadLabel(pm).toString().toLowerCase()));
+        apps.sort(Comparator.comparing(a -> (sys(a) ? "1" : "0") + a.loadLabel(pm).toString().toLowerCase()));
         Map<String, View> items = new HashMap<>();
         Map<String, String> names = new HashMap<>();
         Map<String, TextView> locks = new HashMap<>();
+        TextView[] head = new TextView[1];
+        Set<String> sysSet = new HashSet<>();
         Runnable filter = () -> {
             String q = search.getText().toString().toLowerCase();
             Set<String> l = sp.getStringSet("locked", new HashSet<>());
             for (String p : items.keySet())
                 items.get(p).setVisibility(names.get(p).toLowerCase().contains(q) && (!lockedTab || l.contains(p)) ? View.VISIBLE : View.GONE);
+            if (head[0] != null) {
+                boolean any = false;
+                for (String p : sysSet) if (items.get(p).getVisibility() == View.VISIBLE) any = true;
+                head[0].setVisibility(any ? View.VISIBLE : View.GONE);
+            }
         };
         cell(tabs, "ALL APPS", () -> { lockedTab = false; filter.run(); });
         cell(tabs, "LOCKED APPS", () -> { lockedTab = true; filter.run(); });
         Ui.button(v, "SELECT ALL / NONE", () -> {
+            Set<String> normal = new HashSet<>(items.keySet()); normal.removeAll(sysSet);
             Set<String> l = new HashSet<>(sp.getStringSet("locked", new HashSet<>()));
-            boolean all = !l.containsAll(items.keySet());
-            sp.edit().putStringSet("locked", all ? new HashSet<>(items.keySet()) : new HashSet<>()).apply();
-            for (TextView t : locks.values()) paint(t, "LOCK", all);
+            boolean all = !l.containsAll(normal);
+            if (all) l.addAll(normal); else l.removeAll(normal);
+            sp.edit().putStringSet("locked", l).apply();
+            for (String p : normal) paint(locks.get(p), "LOCK", all);
             filter.run();
         });
         v.addView(list);
         for (ResolveInfo a : apps) {
             String p = a.activityInfo.packageName, name = a.loadLabel(pm).toString();
             if (p.equals(getPackageName()) || items.containsKey(p)) continue;
+            if (sys(a) && head[0] == null) { head[0] = Ui.text(this, "* SYSTEM APPS *", 16, Ui.DIM); Ui.add(list, head[0]); }
+            if (sys(a)) sysSet.add(p);
             LinearLayout item = new LinearLayout(this); item.setOrientation(1);
             TextView title = Ui.text(this, name, 18, Ui.AMBER); title.setGravity(16);
             android.graphics.drawable.Drawable icon = a.loadIcon(pm);
