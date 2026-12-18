@@ -18,9 +18,15 @@ class Ui {
     }
     static boolean glow = true;
     static final String[] FONTS = {"crt", "pixel", "type"};
+    private static final Typeface[] cache = new Typeface[3];
     static Typeface font(Context c) {
-        try { return Typeface.createFromAsset(c.getAssets(), FONTS[c.getSharedPreferences("p", 0).getInt("font", 0)] + ".ttf"); }
-        catch (Exception e) { return Typeface.MONOSPACE; }
+        int i = c.getSharedPreferences("p", 0).getInt("font", 0);
+        if (i < 0 || i > 2) i = 0;
+        if (cache[i] == null) {
+            try { cache[i] = Typeface.createFromAsset(c.getAssets(), FONTS[i] + ".ttf"); }
+            catch (Exception e) { cache[i] = Typeface.MONOSPACE; }
+        }
+        return cache[i];
     }
     static String hash(String pw, String salt) {
         try {
@@ -62,7 +68,7 @@ class Ui {
         FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-1, -1);
         l.setMargins(dp(a, 10), dp(a, 10), dp(a, 10), dp(a, 10));
         root.addView(s, l);
-        v.setAlpha(0); v.animate().alpha(1).setDuration(450);
+        v.setAlpha(0); v.animate().alpha(1).setDuration(120);
         a.setContentView(root);
         return v;
     }

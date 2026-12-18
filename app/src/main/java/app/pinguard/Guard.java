@@ -31,12 +31,24 @@ public class Guard extends AccessibilityService {
         registerReceiver(off, f);
     }
     private void lock(String p) {
+        long t = android.os.SystemClock.elapsedRealtime();
+        if (t - lastLock < 1500) return; // one lock screen at a time
+        lastLock = t;
         startActivity(new Intent(this, LockActivity.class).putExtra("pkg", p)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
     public void onDestroy() { instance = null; try { unregisterReceiver(off); } catch (Exception ignored) {} super.onDestroy(); }
     public void onInterrupt() {}
 
+    private Set<String> imes;
+    private boolean isIme(String p) {
+        if (imes == null) {
+            imes = new HashSet<>();
+            for (InputMethodInfo m : getSystemService(InputMethodManager.class).getEnabledInputMethodList()) imes.add(m.getPackageName());
+        }
+        return imes.contains(p);
+    }
+    private long lastLock;
     private final Map<String, Boolean> rel = new HashMap<>();
     private boolean relevant(String p) {
         if (p.contains("settings") || p.contains("packageinstaller")) return true;
@@ -54,8 +66,7 @@ public class Guard extends AccessibilityService {
         if (e.getPackageName() == null) return;
         String p = e.getPackageName().toString();
         if (p.equals(getPackageName()) || p.equals("com.android.systemui")) return;
-        for (InputMethodInfo m : getSystemService(InputMethodManager.class).getEnabledInputMethodList())
-            if (m.getPackageName().equals(p)) return;
+        if (isIme(p)) return;
         CharSequence cn = e.getClassName();
         if (cn != null && cn.toString().startsWith("android.widget.")) return; // popups, toasts, menus
         if (!relevant(p)) return; // overlays and background services are not apps you left
@@ -74,8 +85,10 @@ public class Guard extends AccessibilityService {
         boolean lock = state && locked.contains(p);
         // Settings and installer screens that mention PinGuard (uninstall, admin off, accessibility off)
         if (!lock && getSharedPreferences("p", 0).getBoolean("guard", false) && android.os.SystemClock.elapsedRealtime() > bypass && (p.contains("settings") || p.contains("packageinstaller"))) {
-            AccessibilityNodeInfo root = getRootInActiveWindow();
-            lock = root != null && !root.findAccessibilityNodeInfosByText("SecureCore").isEmpty();
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                AccessibilityNodeInfo r = getRootInActiveWindow();
+                if (r != null && !p.equals(unlocked) && !r.findAccessibilityNodeInfosByText("SecureCore").isEmpty()) lock(p);
+            }, 400);
         }
         if (lock) lock(p);
     }

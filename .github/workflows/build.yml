@@ -16,6 +16,6 @@ jobs:
           curl -fLo crt.ttf $G/ofl/vt323/VT323-Regular.ttf
           curl -fLo pixel.ttf $G/ofl/silkscreen/Silkscreen-Regular.ttf
           curl -fLo type.ttf $G/apache/specialelite/SpecialElite-Regular.ttf
-      - run: gradle assembleDebug
+      - run: gradle assembleRelease
       - uses: actions/upload-artifact@v4
-        with: { name: SecureCore, path: app/build/outputs/apk/debug/*.apk }
+        with: { name: SecureCore, path: app/build/outputs/apk/release/*.apk }
