@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
     private boolean lockedTab;
     private void paint(TextView b, String label, boolean on) {
         b.setText(label + (on ? ": ON" : ": OFF"));
-        b.setTextColor(on ? Ui.BG : Ui.AMBER); b.setShadowLayer(on ? 0 : 14, 0, 0, Ui.AMBER);
+        b.setTextColor(on ? Ui.BG : Ui.AMBER); if (on) b.setShadowLayer(0, 0, 0, 0);
         b.setBackground(Ui.box(this, on ? Ui.AMBER : Ui.PANEL, Ui.DIM));
     }
     private LinearLayout row(LinearLayout v) {
@@ -99,34 +99,42 @@ public class MainActivity extends Activity {
         sp.edit().putStringSet(key, s).apply();
     }
 
+    private void guide(String msg, Intent go, Intent fallback) {
+        new android.app.AlertDialog.Builder(this).setMessage(msg).setNegativeButton("Cancel", null)
+            .setPositiveButton("Open settings", (x, w) -> {
+                try { startActivity(go); }
+                catch (Exception e) { if (fallback != null) startActivity(fallback); }
+            }).show();
+    }
+
     private boolean sys(ResolveInfo a) {
         int f = a.activityInfo.applicationInfo.flags;
         return (f & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 && (f & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
     }
 
     private void show() {
-        inSettings = false;
+        inSettings = false; Ui.glow = true;
         LinearLayout v = Ui.screen(this, "SECURECORE");
         SharedPreferences sp = getSharedPreferences("p", 0);
         DevicePolicyManager dpm = getSystemService(DevicePolicyManager.class);
         ComponentName admin = new ComponentName(this, Admin.class);
-        Ui.button(v, "1. ALLOW RESTRICTED SETTINGS", () -> {
-            Toast.makeText(this, "Tap the 3 dots, then Allow restricted settings", 1).show();
-            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())));
-        });
         boolean isAdmin = dpm.isAdminActive(admin);
         TextView ab = Ui.button(v, "", () -> {});
-        paint(ab, "2. DEVICE ADMIN", isAdmin);
+        paint(ab, "1. DEVICE ADMIN", isAdmin);
         ab.setOnClickListener(x -> {
-            if (dpm.isAdminActive(admin)) { dpm.removeActiveAdmin(admin); paint(ab, "2. DEVICE ADMIN", false); }
+            if (dpm.isAdminActive(admin)) { dpm.removeActiveAdmin(admin); paint(ab, "1. DEVICE ADMIN", false); }
             else startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin));
         });
         TextView acc = Ui.button(v, "", () -> {});
-        paint(acc, "3. ACCESSIBILITY", Guard.instance != null);
+        paint(acc, "2. ACCESSIBILITY", Guard.instance != null);
         acc.setOnClickListener(x -> {
-            if (Guard.instance != null) { Guard.instance.disableSelf(); Guard.instance = null; paint(acc, "3. ACCESSIBILITY", false); }
-            else startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            if (Guard.instance != null) { Guard.instance.disableSelf(); Guard.instance = null; paint(acc, "2. ACCESSIBILITY", false); }
+            else guide("Settings > Accessibility > Installed apps > SecureCore, then turn it on.\n\nIf the switch is greyed out, do step 3 first.",
+                new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra("android.intent.extra.COMPONENT_NAME", new ComponentName(this, Guard.class).flattenToString()),
+                new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         });
+        Ui.button(v, "3. ALLOW RESTRICTED SETTINGS", () -> guide("Tap the 3 dots at the top right, then Allow restricted settings.\n\nIf there are no 3 dots, first try turning on step 2 or 4 once so Android shows them.",
+            new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())), null));
         Ui.button(v, "4. NOTIFICATION HIDING ACCESS", () -> {
             if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
@@ -166,6 +174,7 @@ public class MainActivity extends Activity {
             filter.run();
         });
         v.addView(list);
+        Ui.glow = false;
         for (ResolveInfo a : apps) {
             String p = a.activityInfo.packageName, name = a.loadLabel(pm).toString();
             if (p.equals(getPackageName()) || items.containsKey(p)) continue;
@@ -185,6 +194,7 @@ public class MainActivity extends Activity {
             nb.setOnClickListener(x -> { toggle(sp, "hidden", p); paint(nb, "HIDE NOTIF", sp.getStringSet("hidden", null).contains(p)); });
             list.addView(item); items.put(p, item); names.put(p, name); locks.put(p, lb);
         }
+        Ui.glow = true;
         search.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) { filter.run(); }

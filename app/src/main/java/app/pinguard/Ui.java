@@ -16,6 +16,7 @@ class Ui {
         g.setColor(fill); g.setStroke(dp(c, 1), line); g.setCornerRadius(dp(c, 4));
         return g;
     }
+    static boolean glow = true;
     static final String[] FONTS = {"crt", "pixel", "type"};
     static Typeface font(Context c) {
         try { return Typeface.createFromAsset(c.getAssets(), FONTS[c.getSharedPreferences("p", 0).getInt("font", 0)] + ".ttf"); }
@@ -27,22 +28,9 @@ class Ui {
             return android.util.Base64.encodeToString(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(k).getEncoded(), 2);
         } catch (Exception e) { throw new RuntimeException(e); }
     }
-    /** CRT scanlines with a slow sweeping beam. */
-    static class Scan extends View {
-        private final Paint p = new Paint();
-        Scan(Context c) { super(c); }
-        protected void onDraw(Canvas c) {
-            p.setColor(0x30000000);
-            for (int y = 0; y < getHeight(); y += 6) c.drawRect(0, y, getWidth(), y + 2, p);
-            p.setColor(0x10FF9A3C);
-            float y = (android.os.SystemClock.uptimeMillis() % 5000) / 5000f * getHeight();
-            c.drawRect(0, y, getWidth(), y + 60, p);
-            postInvalidateDelayed(40);
-        }
-    }
     static TextView text(Context c, String s, int size, int color) {
         TextView t = new TextView(c); t.setText(s); t.setTextSize(size); t.setTextColor(color);
-        t.setTypeface(font(c)); if (color != BG) t.setShadowLayer(14, 0, 0, color); t.setGravity(Gravity.CENTER);
+        t.setTypeface(font(c)); if (glow && color != BG) t.setShadowLayer(14, 0, 0, color); t.setGravity(Gravity.CENTER);
         return t;
     }
     static void add(LinearLayout p, View v) {
@@ -74,7 +62,6 @@ class Ui {
         FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-1, -1);
         l.setMargins(dp(a, 10), dp(a, 10), dp(a, 10), dp(a, 10));
         root.addView(s, l);
-        root.addView(new Scan(a), new FrameLayout.LayoutParams(-1, -1));
         v.setAlpha(0); v.animate().alpha(1).setDuration(450);
         a.setContentView(root);
         return v;
