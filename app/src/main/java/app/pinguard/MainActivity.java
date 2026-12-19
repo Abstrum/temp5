@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
         EditText max = field(v, "Longest cooldown (minutes, 1-60)", "" + sp.getInt("max", 10), 2);
         CheckBox fp = new CheckBox(this); fp.setText("Allow fingerprint"); fp.setTextColor(Ui.AMBER);
         fp.setChecked(sp.getBoolean("useFp", true)); Ui.add(v, fp);
-        CheckBox guard = new CheckBox(this); guard.setText("Protect SecureCore (lock its uninstall and off switches)");
+        CheckBox guard = new CheckBox(this); guard.setText("Protect SecureCore (also locks phone Settings and uninstall screens)");
         guard.setTextColor(Ui.AMBER); guard.setChecked(sp.getBoolean("guard", false)); Ui.add(v, guard);
         Ui.button(v, "SAVE", () -> {
             try {
@@ -110,6 +110,11 @@ public class MainActivity extends Activity {
             }).show();
     }
 
+    private boolean hasUsage() {
+        return getSystemService(android.app.AppOpsManager.class).unsafeCheckOpNoThrow("android:get_usage_stats",
+                android.os.Process.myUid(), getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED;
+    }
+
     private boolean sys(ResolveInfo a) {
         int f = a.activityInfo.applicationInfo.flags;
         return (f & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 && (f & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
@@ -129,20 +134,24 @@ public class MainActivity extends Activity {
             if (dpm.isAdminActive(admin)) { dpm.removeActiveAdmin(admin); paint(ab, "1. DEVICE ADMIN", false); }
             else startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin));
         });
-        TextView acc = Ui.button(v, "", () -> {});
-        paint(acc, "2. ACCESSIBILITY", Guard.instance != null);
-        acc.setOnClickListener(x -> {
-            if (Guard.instance != null) { Guard.instance.disableSelf(); Guard.instance = null; paint(acc, "2. ACCESSIBILITY", false); }
-            else guide("Settings > Accessibility > Installed apps > SecureCore, then turn it on.\n\nIf the switch is greyed out, do step 3 first.",
-                new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra("android.intent.extra.COMPONENT_NAME", new ComponentName(this, Guard.class).flattenToString()),
-                new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        Ui.button(v, "2. USAGE ACCESS", () -> guide("Find SecureCore in the list and turn on Allow usage access.",
+            new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())), new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));
+        Ui.button(v, "3. DISPLAY OVER APPS", () -> guide("Find SecureCore and turn on Allow display over other apps.",
+            new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + getPackageName())), new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)));
+        TextView svc = Ui.button(v, "", () -> {});
+        paint(svc, "4. LOCK SERVICE", Guard.instance != null);
+        svc.setOnClickListener(x -> {
+            if (Guard.instance != null) {
+                stopService(new Intent(this, Guard.class)); sp.edit().putBoolean("svc", false).apply(); paint(svc, "4. LOCK SERVICE", false);
+            } else if (!hasUsage() || !Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Do steps 2 and 3 first", 1).show();
+            } else {
+                if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+                sp.edit().putBoolean("svc", true).apply(); startForegroundService(new Intent(this, Guard.class)); paint(svc, "4. LOCK SERVICE", true);
+            }
         });
-        Ui.button(v, "3. ALLOW RESTRICTED SETTINGS", () -> guide("Tap the 3 dots at the top right, then Allow restricted settings.\n\nIf there are no 3 dots, first try turning on step 2 or 4 once so Android shows them.",
-            new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())), null));
-        Ui.button(v, "4. NOTIFICATION HIDING ACCESS", () -> {
-            if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
-            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-        });
+        Ui.button(v, "5. NOTIFICATION HIDING (OPTIONAL)", () -> guide("Turn on SecureCore in the list.\n\nIf it is greyed out: App info > 3 dots > Allow restricted settings, then come back.",
+            new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), null));
         Ui.button(v, "SETTINGS", () -> settings(sp));
         EditText search = field(v, "Search", "", 1);
         LinearLayout tabs = row(v), list = new LinearLayout(this);
