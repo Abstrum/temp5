@@ -17,6 +17,15 @@
                  android:scheme="open"
                  android:host="lock" />
       </intent-filter>
+      <intent-filter>
+                     <action android:name="android.intent.action.VIEW" />
+                     <category android:name="android.intent.category.DEFAULT" />
+                     <category android:name="android.intent.category.BROWSABLE" />
+                     <data android:scheme="http" />
+                     <data android:scheme="https" />
+                     <data android:host="open.example.com" />
+      </intent-filter>
+
     </activity>
     <activity android:name=".LockActivity" android:excludeFromRecents="true" android:taskAffinity=""/>
     <receiver android:name=".Admin" android:exported="true" android:permission="android.permission.BIND_DEVICE_ADMIN">
